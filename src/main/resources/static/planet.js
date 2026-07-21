@@ -8,6 +8,7 @@ const sideMenu = document.getElementById('sideMenu');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 camera.position.set(0, 0.22, 4.35);
+scene.add(camera);
 
 const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -100,7 +101,7 @@ function animate() {
 }
 
 function createStars() {
-    const count = 700;
+    const count = 1100;
     const positions = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
@@ -121,12 +122,31 @@ function createStars() {
         geometry,
         new THREE.PointsMaterial({
             color: 0xf0eadc,
-            size: 0.035,
+            size: 0.045,
             transparent: true,
-            opacity: 0.58,
+            opacity: 0.82,
             sizeAttenuation: true,
         }),
     );
+}
+
+function createSoftParticleTexture() {
+    const size = 64;
+    const textureCanvas = document.createElement('canvas');
+    const textureCtx = textureCanvas.getContext('2d');
+    textureCanvas.width = size;
+    textureCanvas.height = size;
+
+    const gradient = textureCtx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gradient.addColorStop(0.32, 'rgba(255, 255, 255, 0.46)');
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    textureCtx.fillStyle = gradient;
+    textureCtx.fillRect(0, 0, size, size);
+
+    const texture = new THREE.CanvasTexture(textureCanvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 }
 
 function loadContinentLayer() {
