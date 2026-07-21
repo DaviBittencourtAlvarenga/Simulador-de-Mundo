@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Simulador de Mundo Vivo</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="world-screen">
+    <section class="viewport" aria-label="Planeta Dewelight">
+        <canvas id="planetCanvas" width="960" height="720" aria-label="Planeta interativo com um continente descoberto"></canvas>
+
+        <button id="menuToggle" class="menu-toggle" type="button" aria-label="Abrir menu" aria-expanded="false">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+
+        <aside id="sideMenu" class="side-menu" aria-hidden="true">
+            <div class="menu-slot"></div>
+            <div class="menu-slot"></div>
+            <div class="menu-slot"></div>
+            <div class="menu-slot"></div>
+        </aside>
+    </section>
+</main>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+    }
+}
+</script>
+<script type="module" src="planet.js"></script>
+</body>
+</html>
