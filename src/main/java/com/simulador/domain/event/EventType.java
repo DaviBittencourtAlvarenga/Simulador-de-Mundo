@@ -2,6 +2,8 @@ package com.simulador.domain.event;
 
 public enum EventType {
     WORLD_CREATED,
+    CONTINENT_DISCOVERED,
+    REGION_DISCOVERED,
     CITY_FOUNDED,
     CHARACTER_BORN,
     CHARACTER_CREATED,

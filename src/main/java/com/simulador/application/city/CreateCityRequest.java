@@ -15,6 +15,8 @@ public record CreateCityRequest(
         @Size(max = 120)
         String region,
 
+        Long regionId,
+
         @NotNull
         @Min(1)
         Integer foundingYear,
