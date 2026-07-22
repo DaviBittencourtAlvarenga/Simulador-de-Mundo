@@ -44,6 +44,9 @@ const ocean = new THREE.Mesh(
 );
 planetGroup.add(ocean);
 
+const planetGrid = createPlanetGrid(1.572);
+planetGroup.add(planetGrid);
+
 const atmosphere = new THREE.Mesh(
     new THREE.SphereGeometry(1.59, 96, 96),
     new THREE.MeshBasicMaterial({
@@ -130,6 +133,54 @@ function createStars() {
     );
 }
 
+function createPlanetGrid(radius) {
+    const grid = new THREE.Group();
+    const material = new THREE.LineBasicMaterial({
+        color: 0xc7d8d0,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+    });
+
+    for (let lat = -75; lat <= 75; lat += 15) {
+        grid.add(createLatitudeLine(radius, THREE.MathUtils.degToRad(lat), material));
+    }
+
+    for (let lon = 0; lon < 360; lon += 15) {
+        grid.add(createLongitudeLine(radius, THREE.MathUtils.degToRad(lon), material));
+    }
+
+    grid.renderOrder = 1;
+    return grid;
+}
+
+function createLatitudeLine(radius, latitude, material) {
+    const points = [];
+    const y = radius * Math.sin(latitude);
+    const ringRadius = radius * Math.cos(latitude);
+
+    for (let i = 0; i <= 160; i++) {
+        const angle = (i / 160) * Math.PI * 2;
+        points.push(new THREE.Vector3(ringRadius * Math.cos(angle), y, ringRadius * Math.sin(angle)));
+    }
+
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
+}
+
+function createLongitudeLine(radius, longitude, material) {
+    const points = [];
+
+    for (let i = 0; i <= 160; i++) {
+        const latitude = -Math.PI / 2 + (i / 160) * Math.PI;
+        const cosLatitude = Math.cos(latitude);
+        points.push(
+            new THREE.Vector3(radius * Math.sin(longitude) * cosLatitude, radius * Math.sin(latitude), radius * Math.cos(longitude) * cosLatitude),
+        );
+    }
+
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
+}
+
 function createSoftParticleTexture() {
     const size = 64;
     const textureCanvas = document.createElement('canvas');
@@ -151,293 +202,68 @@ function createSoftParticleTexture() {
 
 function loadContinentLayer() {
     const image = new Image();
-    image.src = 'assets/dewelight-map.jfif';
     image.addEventListener('load', () => {
-        const texture = new THREE.CanvasTexture(createContinentTexture(image));
+        const texture = new THREE.Texture(image);
         texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
         texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
         const continent = new THREE.Mesh(
-            new THREE.SphereGeometry(1.562, 128, 128),
+            createContinentPatchGeometry(1.56, 2.24, 1.34, 96, 96),
             new THREE.MeshBasicMaterial({
                 map: texture,
                 transparent: true,
+                alphaTest: 0.02,
                 depthWrite: false,
+                side: THREE.DoubleSide,
             }),
         );
+        continent.rotation.set(-0.69, -1.01, -0.3);
+        continent.renderOrder = 2;
         planetGroup.add(continent);
     });
-}
-
-function createContinentTexture(image) {
-    const sourceCanvas = document.createElement('canvas');
-    const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
-    sourceCanvas.width = image.width;
-    sourceCanvas.height = image.height;
-    sourceCtx.drawImage(image, 0, 0);
-
-    const sourcePixels = sourceCtx.getImageData(0, 0, image.width, image.height).data;
-    const textureCanvas = document.createElement('canvas');
-    const textureCtx = textureCanvas.getContext('2d');
-    const width = 1536;
-    const height = 768;
-    textureCanvas.width = width;
-    textureCanvas.height = height;
-
-    let landMask = new Uint8Array(width * height);
-    const texture = textureCtx.createImageData(width, height);
-    const data = texture.data;
-    const bounds = {
-        minLon: -30,
-        maxLon: 60,
-        minLat: -42,
-        maxLat: 28,
-    };
-
-    for (let y = 0; y < height; y++) {
-        const lat = 90 - (y / height) * 180;
-
-        if (lat < bounds.minLat || lat > bounds.maxLat) {
-            continue;
-        }
-
-        for (let x = 0; x < width; x++) {
-            const lon = (x / width) * 360 - 180;
-
-            if (lon < bounds.minLon || lon > bounds.maxLon) {
-                continue;
-            }
-
-            const source = worldToSource(lon, lat, bounds, image.width, image.height);
-            if (isLandPixel(source.u, source.v, sourcePixels, image.width, image.height)) {
-                landMask[y * width + x] = 1;
-            }
-        }
-    }
-
-    landMask = fillEnclosedWater(landMask, width, height);
-    landMask = closeSmallHoles(landMask, width, height);
-
-    for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-            if (!landMask[y * width + x]) {
-                continue;
-            }
-
-            const coast = isMaskCoastline(x, y, landMask, width, height);
-            const index = (y * width + x) * 4;
-
-            if (coast) {
-                data[index] = 230;
-                data[index + 1] = 222;
-                data[index + 2] = 184;
-                data[index + 3] = 240;
-            } else {
-                data[index] = 177;
-                data[index + 1] = 154;
-                data[index + 2] = 105;
-                data[index + 3] = 185;
-            }
-        }
-    }
-
-    textureCtx.putImageData(texture, 0, 0);
-    return textureCanvas;
-}
-
-function closeSmallHoles(mask, width, height) {
-    const next = new Uint8Array(mask);
-
-    for (let y = 2; y < height - 2; y++) {
-        for (let x = 2; x < width - 2; x++) {
-            const index = y * width + x;
-
-            if (mask[index]) {
-                continue;
-            }
-
-            let neighbors = 0;
-            for (let oy = -2; oy <= 2; oy++) {
-                for (let ox = -2; ox <= 2; ox++) {
-                    if (ox === 0 && oy === 0) {
-                        continue;
-                    }
-
-                    neighbors += mask[(y + oy) * width + x + ox];
-                }
-            }
-
-            if (neighbors >= 17) {
-                next[index] = 1;
-            }
-        }
-    }
-
-    return next;
-}
-
-function fillEnclosedWater(mask, width, height) {
-    const visited = new Uint8Array(width * height);
-    const queue = [];
-
-    for (let x = 0; x < width; x++) {
-        addWaterToQueue(x, 0, mask, visited, queue, width, height);
-        addWaterToQueue(x, height - 1, mask, visited, queue, width, height);
-    }
-
-    for (let y = 0; y < height; y++) {
-        addWaterToQueue(0, y, mask, visited, queue, width, height);
-        addWaterToQueue(width - 1, y, mask, visited, queue, width, height);
-    }
-
-    for (let i = 0; i < queue.length; i++) {
-        const index = queue[i];
-        const x = index % width;
-        const y = Math.floor(index / width);
-
-        addWaterToQueue(x + 1, y, mask, visited, queue, width, height);
-        addWaterToQueue(x - 1, y, mask, visited, queue, width, height);
-        addWaterToQueue(x, y + 1, mask, visited, queue, width, height);
-        addWaterToQueue(x, y - 1, mask, visited, queue, width, height);
-    }
-
-    const next = new Uint8Array(mask);
-    for (let i = 0; i < next.length; i++) {
-        if (!next[i] && !visited[i]) {
-            next[i] = 1;
-        }
-    }
-
-    return next;
-}
-
-function addWaterToQueue(x, y, mask, visited, queue, width, height) {
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-        return;
-    }
-
-    const index = y * width + x;
-    if (mask[index] || visited[index]) {
-        return;
-    }
-
-    visited[index] = 1;
-    queue.push(index);
-}
-
-function isMaskCoastline(x, y, mask, width, height) {
-    const steps = [1, 2, 3];
-    return steps.some((step) => {
-        return (
-            !sampleMask(x + step, y, mask, width, height) ||
-            !sampleMask(x - step, y, mask, width, height) ||
-            !sampleMask(x, y + step, mask, width, height) ||
-            !sampleMask(x, y - step, mask, width, height) ||
-            !sampleMask(x + step, y + step, mask, width, height) ||
-            !sampleMask(x - step, y - step, mask, width, height)
-        );
+    image.addEventListener('error', () => {
+        console.error('Nao foi possivel carregar a imagem do continente:', image.src);
     });
+    image.src = 'assets/dewelight-map.png';
 }
 
-function sampleMask(x, y, mask, width, height) {
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-        return 0;
-    }
+function createContinentPatchGeometry(radius, longitudeSpan, latitudeSpan, widthSegments, heightSegments) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
 
-    return mask[y * width + x];
-}
+    for (let y = 0; y <= heightSegments; y++) {
+        const v = y / heightSegments;
+        const latitude = (0.5 - v) * latitudeSpan;
 
-function worldToSource(lon, lat, bounds, imageWidth, imageHeight) {
-    const x = (lon - bounds.minLon) / (bounds.maxLon - bounds.minLon);
-    const y = (bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat);
+        for (let x = 0; x <= widthSegments; x++) {
+            const u = x / widthSegments;
+            const longitude = (u - 0.5) * longitudeSpan;
+            const cosLatitude = Math.cos(latitude);
 
-    return {
-        u: x * imageWidth,
-        v: y * imageHeight * 0.84,
-    };
-}
-
-function isCoastline(u, v, pixels, width, height) {
-    const steps = [4, 9, 14];
-    return steps.some((step) => {
-        return (
-            !isLandPixel(u + step, v, pixels, width, height) ||
-            !isLandPixel(u - step, v, pixels, width, height) ||
-            !isLandPixel(u, v + step, pixels, width, height) ||
-            !isLandPixel(u, v - step, pixels, width, height) ||
-            !isLandPixel(u + step, v + step, pixels, width, height) ||
-            !isLandPixel(u - step, v - step, pixels, width, height)
-        );
-    });
-}
-
-function isLandPixel(u, v, pixels, width, height) {
-    if (u < 0 || v < 0 || u >= width || v >= height * 0.84) {
-        return false;
-    }
-
-    const color = samplePixel(u, v, pixels, width);
-    if (isMapDecoration(color)) {
-        return nearbyLandRatio(u, v, pixels, width, height) >= 0.42;
-    }
-
-    return !isWaterPixel(color);
-}
-
-function nearbyLandRatio(u, v, pixels, width, height) {
-    let land = 0;
-    let total = 0;
-
-    for (let oy = -24; oy <= 24; oy += 8) {
-        for (let ox = -24; ox <= 24; ox += 8) {
-            if (ox === 0 && oy === 0) {
-                continue;
-            }
-
-            const x = u + ox;
-            const y = v + oy;
-            if (x < 0 || y < 0 || x >= width || y >= height * 0.84) {
-                continue;
-            }
-
-            const color = samplePixel(x, y, pixels, width);
-            if (isMapDecoration(color)) {
-                continue;
-            }
-
-            total++;
-            if (!isWaterPixel(color)) {
-                land++;
-            }
+            positions.push(radius * Math.sin(longitude) * cosLatitude, radius * Math.sin(latitude), radius * Math.cos(longitude) * cosLatitude);
+            uvs.push(u, 1 - v);
         }
     }
 
-    return total === 0 ? 0 : land / total;
-}
+    const rowLength = widthSegments + 1;
+    for (let y = 0; y < heightSegments; y++) {
+        for (let x = 0; x < widthSegments; x++) {
+            const a = y * rowLength + x;
+            const b = a + 1;
+            const c = a + rowLength;
+            const d = c + 1;
 
-function samplePixel(u, v, pixels, width) {
-    const x = Math.max(0, Math.min(width - 1, Math.floor(u)));
-    const y = Math.max(0, Math.floor(v));
-    const index = (y * width + x) * 4;
+            indices.push(a, c, b, b, c, d);
+        }
+    }
 
-    return {
-        r: pixels[index],
-        g: pixels[index + 1],
-        b: pixels[index + 2],
-    };
-}
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
 
-function isWaterPixel(color) {
-    const average = (color.r + color.g + color.b) / 3;
-    const tealOrBlue = color.g > color.r + 10 && color.b > color.r + 14 && color.b > 64 && color.g > 58;
-    const brightFoam = average > 185 && color.b >= color.r && color.g >= color.r * 0.92;
-
-    return tealOrBlue || brightFoam;
-}
-
-function isMapDecoration(color) {
-    const redLabel = color.r > 145 && color.g < 120 && color.b < 120;
-    const titleWhite = color.r > 215 && color.g > 215 && color.b > 210;
-    const darkInk = color.r < 72 && color.g < 72 && color.b < 72;
-    return redLabel || titleWhite || darkInk;
+    return geometry;
 }
