@@ -19,11 +19,34 @@
         </button>
 
         <aside id="sideMenu" class="side-menu" aria-hidden="true">
-            <div class="menu-slot"></div>
-            <div class="menu-slot"></div>
-            <div class="menu-slot"></div>
-            <div class="menu-slot"></div>
+            <nav class="world-nav" aria-label="Navegacao do mundo">
+                <button id="worldMenuToggle" class="nav-primary" type="button" aria-expanded="true" aria-controls="worldMenuGroup">Mundo</button>
+                <div id="worldMenuGroup" class="nav-group" aria-label="Camadas do mundo">
+                    <button type="button" data-view="world" aria-pressed="true">Mundo</button>
+                    <button type="button" data-view="continents" aria-pressed="false">Continentes</button>
+                    <button type="button" data-view="regions" aria-pressed="false">Regioes</button>
+                    <button type="button" data-view="cities" aria-pressed="false">Cidades</button>
+                    <button type="button" data-view="others" aria-pressed="false">Outros</button>
+                </div>
+            </nav>
         </aside>
+
+        <section id="contentView" class="content-view" aria-live="polite" hidden>
+            <button id="previousItem" class="carousel-arrow carousel-arrow-left" type="button" aria-label="Item anterior">
+                <span aria-hidden="true">&#8249;</span>
+            </button>
+
+            <article class="atlas-panel">
+                <p id="viewEyebrow" class="view-eyebrow">Continentes</p>
+                <h1 id="viewTitle">Dewelight</h1>
+                <div id="mapStage" class="map-stage"></div>
+                <dl id="viewDetails" class="view-details"></dl>
+            </article>
+
+            <button id="nextItem" class="carousel-arrow carousel-arrow-right" type="button" aria-label="Proximo item">
+                <span aria-hidden="true">&#8250;</span>
+            </button>
+        </section>
     </section>
 </main>
 

@@ -2,8 +2,60 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const canvas = document.getElementById('planetCanvas');
+const viewport = document.querySelector('.viewport');
 const menuToggle = document.getElementById('menuToggle');
 const sideMenu = document.getElementById('sideMenu');
+const worldMenuToggle = document.getElementById('worldMenuToggle');
+const worldMenuGroup = document.getElementById('worldMenuGroup');
+const contentView = document.getElementById('contentView');
+const viewEyebrow = document.getElementById('viewEyebrow');
+const viewTitle = document.getElementById('viewTitle');
+const mapStage = document.getElementById('mapStage');
+const viewDetails = document.getElementById('viewDetails');
+const previousItem = document.getElementById('previousItem');
+const nextItem = document.getElementById('nextItem');
+const viewButtons = document.querySelectorAll('[data-view]');
+
+const atlasData = {
+    continents: [
+        {
+            name: 'Dewelight',
+            image: 'assets/dewelight-map.png',
+            details: {
+                Status: 'Descoberto',
+                Regioes: '5',
+                Cidades: '5',
+            },
+        },
+    ],
+    regions: [
+        { name: 'Costa de Dewelight', details: { Terreno: 'Costa', Perigo: '18', Status: 'Descoberta' } },
+        { name: 'Terras Centrais', details: { Terreno: 'Planicie', Perigo: '12', Status: 'Descoberta' } },
+        { name: 'Bosque Sombrio', details: { Terreno: 'Floresta', Perigo: '45', Status: 'Descoberta' } },
+        { name: 'Norte Fragmentado', details: { Terreno: 'Ilhas', Perigo: '28', Status: 'Descoberta' } },
+        { name: 'Ilhas de Parla', details: { Terreno: 'Ilhas', Perigo: '22', Status: 'Descoberta' } },
+    ],
+    cities: [
+        { name: 'Cidade de Dewelight', details: { Regiao: 'Costa de Dewelight', Populacao: '820', Seguranca: '68' } },
+        { name: 'Landar', details: { Regiao: 'Terras Centrais', Populacao: '420', Seguranca: '56' } },
+        { name: 'Sabeck', details: { Regiao: 'Costa de Dewelight', Populacao: '260', Seguranca: '42' } },
+        { name: 'Fandaux', details: { Regiao: 'Bosque Sombrio', Populacao: '310', Seguranca: '50' } },
+        { name: 'Parla', details: { Regiao: 'Ilhas de Parla', Populacao: '190', Seguranca: '61' } },
+    ],
+    others: [
+        { name: 'Outros registros', details: { Familias: '5', Personagens: '8', Eventos: '3' } },
+    ],
+};
+
+const viewLabels = {
+    continents: 'Continentes',
+    regions: 'Regioes',
+    cities: 'Cidades',
+    others: 'Outros',
+};
+
+let activeView = 'world';
+let activeIndex = 0;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -83,7 +135,102 @@ menuToggle.addEventListener('click', () => {
     sideMenu.setAttribute('aria-hidden', String(!isOpen));
 });
 
+worldMenuToggle.addEventListener('click', () => {
+    const isExpanded = worldMenuToggle.getAttribute('aria-expanded') === 'true';
+    worldMenuToggle.setAttribute('aria-expanded', String(!isExpanded));
+    worldMenuGroup.hidden = isExpanded;
+});
+
+viewButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+        setActiveView(button.dataset.view);
+    });
+});
+
+previousItem.addEventListener('click', () => {
+    moveCarousel(-1);
+});
+
+nextItem.addEventListener('click', () => {
+    moveCarousel(1);
+});
+
 window.addEventListener('resize', resize);
+
+function setActiveView(view) {
+    activeView = view;
+    activeIndex = 0;
+
+    viewButtons.forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    });
+
+    if (view === 'world') {
+        viewport.classList.remove('atlas-mode');
+        contentView.hidden = true;
+        controls.enabled = true;
+        return;
+    }
+
+    viewport.classList.add('atlas-mode');
+    contentView.hidden = false;
+    controls.enabled = false;
+    renderAtlasView();
+}
+
+function moveCarousel(direction) {
+    const items = atlasData[activeView] || [];
+    if (items.length <= 1) {
+        return;
+    }
+
+    activeIndex = (activeIndex + direction + items.length) % items.length;
+    renderAtlasView();
+}
+
+function renderAtlasView() {
+    const items = atlasData[activeView] || [];
+    const item = items[activeIndex];
+
+    viewEyebrow.textContent = viewLabels[activeView] || 'Mundo';
+    viewTitle.textContent = item.name;
+    previousItem.disabled = items.length <= 1;
+    nextItem.disabled = items.length <= 1;
+    renderMapStage(item);
+    renderDetails(item.details);
+}
+
+function renderMapStage(item) {
+    mapStage.replaceChildren();
+
+    if (item.image) {
+        const image = document.createElement('img');
+        image.src = item.image;
+        image.alt = item.name;
+        mapStage.appendChild(image);
+        return;
+    }
+
+    const emptyMap = document.createElement('div');
+    emptyMap.className = 'empty-map';
+    emptyMap.textContent = item.name;
+    mapStage.appendChild(emptyMap);
+}
+
+function renderDetails(details) {
+    viewDetails.replaceChildren();
+
+    Object.entries(details).forEach(([label, value]) => {
+        const group = document.createElement('div');
+        const term = document.createElement('dt');
+        const description = document.createElement('dd');
+
+        term.textContent = label;
+        description.textContent = value;
+        group.append(term, description);
+        viewDetails.appendChild(group);
+    });
+}
 
 function resize() {
     const width = window.innerWidth;
