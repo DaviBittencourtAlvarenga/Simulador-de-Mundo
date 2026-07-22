@@ -38,6 +38,7 @@ class CityControllerTest {
                 10L,
                 "Valemor",
                 "Vale do Norte",
+                null,
                 1,
                 120,
                 50,
@@ -73,7 +74,7 @@ class CityControllerTest {
     @Test
     void shouldListCitiesFromWorld() throws Exception {
         when(cityService.findByWorld(10L)).thenReturn(List.of(
-                new CityResponse(1L, 10L, "Valemor", "Vale do Norte", 1, 120, 50, 70, 300, 500, CityStatus.ACTIVE)
+                new CityResponse(1L, 10L, "Valemor", "Vale do Norte", null, 1, 120, 50, 70, 300, 500, CityStatus.ACTIVE)
         ));
 
         mockMvc.perform(get("/worlds/10/cities"))
@@ -85,7 +86,7 @@ class CityControllerTest {
     @Test
     void shouldFindCityById() throws Exception {
         when(cityService.findById(1L)).thenReturn(
-                new CityResponse(1L, 10L, "Valemor", "Vale do Norte", 1, 120, 50, 70, 300, 500, CityStatus.ACTIVE)
+                new CityResponse(1L, 10L, "Valemor", "Vale do Norte", null, 1, 120, 50, 70, 300, 500, CityStatus.ACTIVE)
         );
 
         mockMvc.perform(get("/cities/1"))

@@ -1,5 +1,6 @@
 package com.simulador.domain.city;
 
+import com.simulador.domain.region.Region;
 import com.simulador.domain.world.World;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,6 +32,10 @@ public class City {
 
     @Column(nullable = false, length = 120)
     private String region;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "region_id")
+    private Region mapRegion;
 
     @Column(nullable = false)
     private Integer foundingYear;
@@ -65,6 +70,7 @@ public class City {
 
     private City(
             World world,
+            Region mapRegion,
             String name,
             String region,
             Integer foundingYear,
@@ -75,6 +81,7 @@ public class City {
             Integer populationCapacity
     ) {
         this.world = world;
+        this.mapRegion = mapRegion;
         this.name = name;
         this.region = region;
         this.foundingYear = foundingYear;
@@ -90,6 +97,7 @@ public class City {
 
     public static City create(
             World world,
+            Region mapRegion,
             String name,
             String region,
             Integer foundingYear,
@@ -101,6 +109,7 @@ public class City {
     ) {
         return new City(
                 world,
+                mapRegion,
                 name,
                 region,
                 foundingYear,
@@ -126,6 +135,10 @@ public class City {
 
     public String getRegion() {
         return region;
+    }
+
+    public Long getRegionId() {
+        return mapRegion == null ? null : mapRegion.getId();
     }
 
     public Integer getFoundingYear() {
