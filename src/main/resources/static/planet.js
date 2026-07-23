@@ -21,6 +21,7 @@ const atlasData = {
         {
             name: 'Dewelight',
             image: 'assets/dewelight-map.png',
+            heightmap: 'assets/mapa_relevo.png',
             details: {
                 Status: 'Descoberto',
                 Regioes: '5',
@@ -56,6 +57,7 @@ const viewLabels = {
 
 let activeView = 'world';
 let activeIndex = 0;
+let continentViewer = null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -201,7 +203,24 @@ function renderAtlasView() {
 }
 
 function renderMapStage(item) {
+    destroyContinentViewer();
     mapStage.replaceChildren();
+    mapStage.classList.toggle('terrain-mode', Boolean(item.heightmap));
+
+    if (item.heightmap) {
+        const terrainCanvas = document.createElement('canvas');
+        terrainCanvas.className = 'terrain-canvas';
+        terrainCanvas.setAttribute('aria-label', `Mapa 3D do continente ${item.name}`);
+        mapStage.appendChild(terrainCanvas);
+
+        const hint = document.createElement('p');
+        hint.className = 'terrain-hint';
+        hint.textContent = 'Arraste para girar · Use a roda para aproximar';
+        mapStage.appendChild(hint);
+
+        createContinentViewer(terrainCanvas, item.heightmap);
+        return;
+    }
 
     if (item.image) {
         const image = document.createElement('img');
@@ -241,6 +260,7 @@ function resize() {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
+    resizeContinentViewer();
 }
 
 function animate() {
@@ -248,6 +268,205 @@ function animate() {
     controls.update();
     stars.rotation.y += 0.00018;
     renderer.render(scene, camera);
+
+    if (continentViewer && activeView === 'continents') {
+        continentViewer.controls.update();
+        continentViewer.renderer.render(continentViewer.scene, continentViewer.camera);
+    }
+}
+
+function createContinentViewer(terrainCanvas, heightmapUrl) {
+    const terrainScene = new THREE.Scene();
+    terrainScene.background = new THREE.Color(0x071318);
+
+    const terrainCamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+    terrainCamera.position.set(0, 4.6, 5.5);
+
+    const terrainRenderer = new THREE.WebGLRenderer({
+        canvas: terrainCanvas,
+        antialias: true,
+        alpha: false,
+    });
+    terrainRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    terrainRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    terrainRenderer.toneMappingExposure = 1.08;
+
+    const terrainControls = new OrbitControls(terrainCamera, terrainCanvas);
+    terrainControls.enableDamping = true;
+    terrainControls.dampingFactor = 0.08;
+    terrainControls.enablePan = false;
+    terrainControls.minDistance = 3.4;
+    terrainControls.maxDistance = 10;
+    terrainControls.maxPolarAngle = Math.PI * 0.48;
+    terrainControls.target.set(0, 0.18, 0);
+
+    const terrainRoot = new THREE.Group();
+    terrainRoot.rotation.y = -0.08;
+    terrainScene.add(terrainRoot);
+
+    terrainScene.add(new THREE.HemisphereLight(0xb9ddec, 0x17110b, 2.35));
+
+    const keyLight = new THREE.DirectionalLight(0xffe5bd, 4.2);
+    keyLight.position.set(-3.5, 6, 4);
+    terrainScene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x5aa8c7, 1.8);
+    rimLight.position.set(4, 2, -4);
+    terrainScene.add(rimLight);
+
+    const water = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.4, 5.55),
+        new THREE.MeshStandardMaterial({
+            color: 0x0a4055,
+            roughness: 0.3,
+            metalness: 0.08,
+            transparent: true,
+            opacity: 0.95,
+        }),
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -0.035;
+    terrainRoot.add(water);
+
+    continentViewer = {
+        scene: terrainScene,
+        camera: terrainCamera,
+        renderer: terrainRenderer,
+        controls: terrainControls,
+        root: terrainRoot,
+        canvas: terrainCanvas,
+    };
+
+    resizeContinentViewer();
+    loadTerrain(heightmapUrl, continentViewer);
+}
+
+function loadTerrain(heightmapUrl, viewer) {
+    const image = new Image();
+    image.addEventListener('load', () => {
+        if (continentViewer !== viewer) {
+            return;
+        }
+
+        const geometry = createHeightmapGeometry(image, 160, 128);
+        const texture = new THREE.Texture(image);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        texture.anisotropy = Math.min(8, viewer.renderer.capabilities.getMaxAnisotropy());
+
+        const terrain = new THREE.Mesh(
+            geometry,
+            new THREE.MeshStandardMaterial({
+                map: texture,
+                roughness: 0.82,
+                metalness: 0.01,
+                side: THREE.DoubleSide,
+            }),
+        );
+        terrain.castShadow = true;
+        terrain.receiveShadow = true;
+        viewer.root.add(terrain);
+
+    });
+    image.addEventListener('error', () => {
+        console.error('Nao foi possivel carregar o mapa de relevo:', heightmapUrl);
+    });
+    image.src = heightmapUrl;
+}
+
+function createHeightmapGeometry(image, widthSegments, heightSegments) {
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = widthSegments + 1;
+    sampleCanvas.height = heightSegments + 1;
+    const context = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, sampleCanvas.width, sampleCanvas.height);
+    const pixels = context.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+
+    const mapWidth = 7;
+    const mapHeight = mapWidth * (image.height / image.width);
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    const landMask = [];
+
+    for (let y = 0; y <= heightSegments; y++) {
+        const v = y / heightSegments;
+
+        for (let x = 0; x <= widthSegments; x++) {
+            const u = x / widthSegments;
+            const pixelIndex = (y * (widthSegments + 1) + x) * 4;
+            const red = pixels[pixelIndex];
+            const green = pixels[pixelIndex + 1];
+            const blue = pixels[pixelIndex + 2];
+            const alpha = pixels[pixelIndex + 3];
+            const brightness = Math.max(red, green, blue);
+            const isLand = alpha > 20 && brightness > 28;
+            const elevation = isLand ? colorToElevation(red, green, blue) : 0;
+
+            positions.push((u - 0.5) * mapWidth, elevation, (v - 0.5) * mapHeight);
+            uvs.push(u, 1 - v);
+            landMask.push(isLand);
+        }
+    }
+
+    const rowLength = widthSegments + 1;
+    const addTriangle = (a, b, c) => {
+        if (landMask[a] && landMask[b] && landMask[c]) {
+            indices.push(a, b, c);
+        }
+    };
+
+    for (let y = 0; y < heightSegments; y++) {
+        for (let x = 0; x < widthSegments; x++) {
+            const a = y * rowLength + x;
+            const b = a + 1;
+            const c = a + rowLength;
+            const d = c + 1;
+            addTriangle(a, c, b);
+            addTriangle(b, c, d);
+        }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    return geometry;
+}
+
+function colorToElevation(red, green, blue) {
+    const warmHeight = THREE.MathUtils.clamp((red - green + 45) / 185, 0, 1);
+    const yellowHeight = THREE.MathUtils.clamp((red + green - blue * 1.35 - 115) / 260, 0, 1);
+    const elevation = Math.max(warmHeight, yellowHeight * 0.48);
+    return 0.035 + Math.pow(elevation, 1.35) * 0.82;
+}
+
+function resizeContinentViewer() {
+    if (!continentViewer) {
+        return;
+    }
+
+    const bounds = continentViewer.canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) {
+        return;
+    }
+
+    continentViewer.camera.aspect = bounds.width / bounds.height;
+    continentViewer.camera.updateProjectionMatrix();
+    continentViewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    continentViewer.renderer.setSize(bounds.width, bounds.height, false);
+}
+
+function destroyContinentViewer() {
+    if (!continentViewer) {
+        return;
+    }
+
+    continentViewer.controls.dispose();
+    continentViewer.renderer.dispose();
+    continentViewer = null;
 }
 
 function createStars() {
